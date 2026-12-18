@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Picross 3D PWA</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@700;900&display=swap');
+
+        body {
+            font-family: 'Nunito', sans-serif;
+            background: linear-gradient(135deg, #1e3a8a, #3b82f6, #60a5fa);
+            background-attachment: fixed;
+            touch-action: manipulation;
+        }
+
+        /* Bloques 3D Base */
+        .block-3d {
+            border-radius: 0.5rem;
+            transition: transform 0.1s, box-shadow 0.1s, background-color 0.2s;
+        }
+
+        /* Estilo de Pistas */
+        .block-clue {
+            background: #e0f2fe;
+            color: #1e3a8a;
+            box-shadow: 0 4px 0 #bae6fd;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .clues-row {
+            flex-direction: row;
+            gap: 4px;
+            justify-content: flex-end;
+            padding-right: 8px;
+        }
+        
+        .clues-col {
+            flex-direction: column;
+            gap: 4px;
+            justify-content: flex-end;
+            padding-bottom: 8px;
+        }
+
+        .clue-num {
+            font-weight: 900;
+        }
+
+        /* Celdas del Tablero */
+        .cell-empty {
+            background: #f8fafc;
+            box-shadow: 0 6px 0 #cbd5e1;
+        }
+
+        .cell-filled {
+            background: #3b82f6;
+            box-shadow: 0 6px 0 #1d4ed8;
+            color: white;
+        }
+
+        .cell-marked {
+            background: #f1f5f9;
+            box-shadow: 0 6px 0 #94a3b8;
+            color: #ef4444;
+        }
+
+        /* Efecto de presionado al hacer clic */
+        .block-pressed {
+            transform: translateY(6px);
+            box-shadow: 0 0px 0 transparent !important;
+        }
+
+        /* Grid específico para el tablero de Picross */
+        .picross-grid {
+            display: grid;
+            gap: 0.25rem;
+            padding: 0.75rem;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 1rem;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 15px 25px rgba(0,0,0,0.1);
+            max-width: 100%;
+        }
+
+        @media (min-width: 768px) {
+            .picross-grid {
+                gap: 0.4rem;
+                padding: 1.5rem;
+                border-radius: 1.5rem;
+            }
+        }
+
+        /* Botones de Control */
+        .mode-btn {
+            transition: all 0.2s;
+        }
+
+        .mode-btn.active {
+            transform: translateY(4px);
+            box-shadow: 0 0px 0 transparent !important;
+            filter: brightness(1.1);
+            border: 2px solid white;
+        }
+
+        /* Confeti */
+        .confetti {
+            position: fixed;
+            width: 12px;
+            height: 12px;
+            border-radius: 2px;
+            z-index: 999;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="h-screen w-full flex flex-col text-gray-800 overflow-hidden">
+
+    <!-- Header -->
+    <header class="flex-none p-4 flex justify-between items-center bg-white/30 backdrop-blur-md z-10 shadow-sm border-b border-white/40">
+        <div>
+            <h1 class="text-2xl sm:text-3xl font-black text-blue-900 drop-shadow-md">
+                Picross 3D
+            </h1>
+            <p id="level-display" class="text-sm font-bold text-blue-800">Nivel 1</p>
+        </div>
+        <div class="flex gap-3">
+            <button onclick="showHelp()" class="bg-blue-500 hover:bg-blue-600 text-white w-10 h-10 rounded-full font-bold shadow-[0_4px_0_#1e3a8a] active:translate-y-[4px] active:shadow-[0_0px_0_#1e3a8a] transition-all">?</button>
+            <button onclick="resetGame()" class="bg-red-500 hover:bg-red-600 text-white w-10 h-10 rounded-full font-bold shadow-[0_4px_0_#991b1b] active:translate-y-[4px] active:shadow-[0_0px_0_#991b1b] transition-all flex justify-center items-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clip-rule="evenodd" /></svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- Contenedor Principal -->
+    <div class="flex-1 flex flex-col md:flex-row overflow-hidden w-full">
+        
+        <!-- Área del Juego -->
+        <main class="flex-1 overflow-y-auto overflow-x-auto p-2 sm:p-4 flex justify-center items-center">
+            <div id="picross-board" class="picross-grid">
+                <!-- Se dibuja por JS -->
+            </div>
+        </main>
+
+        <!-- Controles de Herramientas -->
+        <aside class="flex-none w-full md:w-32 lg:w-40 p-4 bg-white/20 backdrop-blur-md border-t md:border-t-0 md:border-l border-white/40 flex md:flex-col justify-center gap-4 shadow-lg z-20">
+            <button id="btn-fill" onclick="setMode('fill')" class="mode-btn active flex-1 md:flex-none bg-blue-500 text-white font-black text-xl py-4 rounded-xl shadow-[0_6px_0_#1e3a8a] flex flex-col items-center justify-center gap-1">
+                <span class="text-3xl">⬛</span> Pintar
+            </button>
+            <button id="btn-mark" onclick="setMode('mark')" class="mode-btn flex-1 md:flex-none bg-gray-200 text-red-500 font-black text-xl py-4 rounded-xl shadow-[0_6px_0_#94a3b8] flex flex-col items-center justify-center gap-1">
+                <span class="text-3xl">❌</span> Marcar
+            </button>
+        </aside>
+
+    </div>
+
+    <!-- Modales -->
+    <div id="modal-overlay" class="fixed inset-0 bg-blue-900/80 backdrop-blur-sm z-50 flex justify-center items-center hidden opacity-0 transition-opacity duration-300">
+        <div id="modal-content" class="bg-white text-gray-800 p-8 rounded-3xl max-w-sm w-[90%] text-center shadow-2xl transform scale-95 transition-transform duration-300 border-4 border-blue-200">
+            <h2 id="modal-title" class="text-4xl font-black mb-4 text-blue-500 drop-shadow-sm"></h2>
+            <div id="modal-body" class="text-lg font-semibold mb-6 text-gray-600"></div>
+            
+            <button id="modal-btn" onclick="nextLevelAction()" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold text-xl py-4 rounded-xl shadow-[0_6px_0_#1d4ed8] active:translate-y-[4px] active:shadow-[0_0px_0_#1d4ed8] transition-all">
+                ¡Genial!
+            </button>
+        </div>
+    </div>
+
+<script>
+    // --- Sistema de 20 Niveles (Binario) ---
+    const levelsData = [
+        // Niveles 1-4 (5x5)
+        ["01010", "11111", "11111", "01110", "00100"], // 1. Corazón
+        ["11111", "10001", "10101", "10001", "11111"], // 2. Cuadrado
+        ["10001", "01010", "00100", "01010", "10001"], // 3. Equis (X)
+        ["01110", "10001", "10001", "10001", "01110"], // 4. Círculo
+        // Niveles 5-7 (6x6)
+        ["001100", "011110", "111111", "001100", "001100", "001100"], // 5. Árbol
+        ["001100", "011110", "111111", "110011", "111111", "111111"], // 6. Casa
+        ["000100", "001100", "011100", "111111", "011110", "001100"], // 7. Barco
+        // Niveles 8-10 (7x7)
+        ["0001000", "0011100", "0110110", "1100011", "0110110", "0011100", "0001000"], // 8. Diamante
+        ["1000001", "0100010", "0010100", "0001000", "0010100", "0100010", "1000001"], // 9. Estrella ninja
+        ["0111110", "1000001", "1010101", "1000001", "1011101", "1000001", "0111110"], // 10. Cara feliz
+        // Niveles 11-13 (8x8)
+        ["00111100", "01100110", "11000011", "11011011", "11000011", "11011011", "01100110", "00111100"], // 11. Búho
+        ["00011000", "00111100", "01111110", "11111111", "11111111", "01111110", "00111100", "00011000"], // 12. Manzana
+        ["00011000", "00011000", "00011000", "00111100", "01111110", "11111111", "01111110", "00000000"], // 13. Campana
+        // Niveles 14-16 (9x9)
+        ["000010000", "000111000", "001101100", "011000110", "110000011", "011000110", "001101100", "000111000", "000010000"], // 14. Anillo
+        ["000111000", "001111100", "011000110", "110000011", "110000011", "110000011", "011000110", "001111100", "000111000"], // 15. Letra O
+        ["100000001", "010000010", "001000100", "000101000", "000010000", "000101000", "001000100", "010000010", "100000001"], // 16. Aspas
+        // Niveles 17-20 (10x10)
+        ["0011111100", "0111111110", "1100110011", "1100110011", "1111111111", "1101111011", "1110000111", "0111111110", "0011111100", "0001111000"], // 17. Calavera
+        ["0000110000", "0001111000", "0011111100", "0111001110", "1110000111", "1110000111", "0111001110", "0011111100", "0001111000", "0000110000"], // 18. Hexágono
+        ["0111111110", "1100000011", "1010000101", "1000000001", "1001111001", "1001111001", "1000000001", "1010000101", "1100000011", "0111111110"], // 19. Casete
+        ["1111111111", "1000000001", "1011001101", "1011001101", "1000000001", "1000110001", "1001111001", "1000000001", "1000000001", "1111111111"]  // 20. Robot
+    ];
+
+    // --- Estado del Juego ---
+    let currentLevelIndex = 0;
+    let gridSize = 0;
+    let secretGrid = [];
+    let rowClues = [];
+    let colClues = [];
+    let userGrid = [];
+    let currentMode = 'fill'; 
+    let gameOver = false;
+
+    // --- Elementos DOM ---
+    let boardElement;
+    let btnFill;
+    let btnMark;
+    let modalOverlay;
+    let modalContent;
+    let levelDisplay;
+    let modalBtn;
+
+    // --- Inicialización ---
+    function init() {
+        boardElement = document.getElementById('picross-board');
+        btnFill = document.getElementById('btn-fill');
+        btnMark = document.getElementById('btn-mark');
+        modalOverlay = document.getElementById('modal-overlay');
+        modalContent = document.getElementById('modal-content');
+        levelDisplay = document.getElementById('level-display');
+        modalBtn = document.getElementById('modal-btn');
+
+        // Cargar progreso de localStorage
+        const savedLevel = localStorage.getItem('picross_level');
+        if (savedLevel !== null) {
+            currentLevelIndex = Math.min(parseInt(savedLevel), levelsData.length - 1);
+        }
+        loadLevel(currentLevelIndex);
+    }
+
+    function loadLevel(index) {
+        gameOver = false;
+        currentLevelIndex = index;
+        
+        // Parsear el string binario a matriz
+        const levelStrings = levelsData[index];
+        gridSize = levelStrings.length;
+        secretGrid = levelStrings.map(row => row.split('').map(Number));
+        userGrid = Array(gridSize).fill().map(() => Array(gridSize).fill(0));
+        
+        levelDisplay.innerText = `Nivel ${index + 1} de ${levelsData.length} (${gridSize}x${gridSize})`;
+
+        calculateClues();
+        buildBoard();
+    }
+
+    // --- Cálculo Dinámico de Pistas ---
+    function getLineClues(lineArray) {
+        let clues = [];
+        let currentRun = 0;
+        for (let i = 0; i < lineArray.length; i++) {
+            if (lineArray[i] === 1) {
+                currentRun++;
+            } else if (currentRun > 0) {
+                clues.push(currentRun);
+                currentRun = 0;
+            }
+        }
+        if (currentRun > 0) clues.push(currentRun);
+        if (clues.length === 0) clues.push(0);
+        return clues;
+    }
+
+    function calculateClues() {
+        rowClues = [];
+        colClues = [];
+
+        for (let r = 0; r < gridSize; r++) {
+            rowClues.push(getLineClues(secretGrid[r]));
+        }
+
+        for (let c = 0; c < gridSize; c++) {
+            let colArray = [];
+            for (let r = 0; r < gridSize; r++) {
+                colArray.push(secretGrid[r][c]);
+            }
+            colClues.push(getLineClues(colArray));
+        }
+    }
+
+    // --- Construcción Visual ---
+    function buildBoard() {
+        if(!boardElement) return;
+        
+        boardElement.innerHTML = '';
+        boardElement.style.gridTemplateColumns = `max-content repeat(${gridSize}, minmax(0, 1fr))`;
+        boardElement.style.gridTemplateRows = `max-content repeat(${gridSize}, minmax(0, 1fr))`;
+
+        const fontClass = gridSize <= 6 ? 'text-xl md:text-3xl' : (gridSize <= 8 ? 'text-lg md:text-2xl' : 'text-base md:text-xl');
+
+        // Esquina vacía
+        const corner = document.createElement('div');
+        boardElement.appendChild(corner);
+
+        // Pistas de Columnas
+        for (let c = 0; c < gridSize; c++) {
+            const colHeader = document.createElement('div');
+            colHeader.className = 'block-3d block-clue clues-col text-xs md:text-sm p-1';
+            colClues[c].forEach(num => {
+                const span = document.createElement('span');
+                span.className = 'clue-num';
+                span.innerText = num;
+                colHeader.appendChild(span);
+            });
+            boardElement.appendChild(colHeader);
+        }
+
+        // Filas: Pistas + Celdas
+        for (let r = 0; r < gridSize; r++) {
+            const rowHeader = document.createElement('div');
+            rowHeader.className = 'block-3d block-clue clues-row text-xs md:text-sm p-1';
+            rowClues[r].forEach(num => {
+                const span = document.createElement('span');
+                span.className = 'clue-num';
+                span.innerText = num;
+                rowHeader.appendChild(span);
+            });
+            boardElement.appendChild(rowHeader);
+
+            for (let c = 0; c < gridSize; c++) {
+                const cell = document.createElement('div');
+                cell.id = `cell-${r}-${c}`;
+                cell.className = `block-3d cell-empty aspect-square cursor-pointer flex justify-center items-center font-black ${fontClass}`;
+                
+                cell.addEventListener('mousedown', () => handleCellInteraction(r, c));
+                cell.addEventListener('touchstart', (e) => {
+                    e.preventDefault(); 
+                    handleCellInteraction(r, c);
+                }, { passive: false });
+
+                // Efecto presionar
+                cell.addEventListener('mousedown', () => cell.classList.add('block-pressed'));
+                cell.addEventListener('mouseup', () => cell.classList.remove('block-pressed'));
+                cell.addEventListener('mouseleave', () => cell.classList.remove('block-pressed'));
+                cell.addEventListener('touchstart', () => cell.classList.add('block-pressed'));
+                cell.addEventListener('touchend', () => cell.classList.remove('block-pressed'));
+
+                boardElement.appendChild(cell);
+            }
+        }
+    }
+
+    function setMode(mode) {
+        currentMode = mode;
+        if (mode === 'fill') {
+            btnFill.classList.add('active');
+            btnMark.classList.remove('active');
+        } else {
+            btnMark.classList.add('active');
+            btnFill.classList.remove('active');
+        }
+    }
+
+    function handleCellInteraction(r, c) {
+        if (gameOver) return;
+
+        const cell = document.getElementById(`cell-${r}-${c}`);
+        const currentState = userGrid[r][c];
+
+        if (currentMode === 'fill') {
+            userGrid[r][c] = currentState === 1 ? 0 : 1;
+        } else if (currentMode === 'mark') {
+            userGrid[r][c] = currentState === 2 ? 0 : 2;
+        }
+
+        updateCellVisuals(r, c, cell);
+        checkWinCondition();
+    }
+
+    function updateCellVisuals(r, c, cellElement) {
+        const state = userGrid[r][c];
+        const fontClass = gridSize <= 6 ? 'text-xl md:text-3xl' : (gridSize <= 8 ? 'text-lg md:text-2xl' : 'text-base md:text-xl');
+        
+        cellElement.className = `block-3d aspect-square cursor-pointer flex justify-center items-center font-black ${fontClass} transition-colors duration-200`;
+        cellElement.innerHTML = ''; 
+
+        if (state === 0) {
+            cellElement.classList.add('cell-empty');
+        } else if (state === 1) {
+            cellElement.classList.add('cell-filled');
+        } else if (state === 2) {
+            cellElement.classList.add('cell-marked');
+            cellElement.innerHTML = '×';
+        }
+    }
+
+    function checkWinCondition() {
+        let isWin = true;
+        for (let r = 0; r < gridSize; r++) {
+            for (let c = 0; c < gridSize; c++) {
+                if (secretGrid[r][c] === 1 && userGrid[r][c] !== 1) isWin = false;
+                if (secretGrid[r][c] === 0 && userGrid[r][c] === 1) isWin = false;
+            }
+        }
+
+        if (isWin && !gameOver) {
+            gameOver = true;
+            handleWin();
+        }
+    }
+
+    function handleWin() {
+        launchConfetti();
+        
+        for (let r = 0; r < gridSize; r++) {
+            for (let c = 0; c < gridSize; c++) {
+                if (userGrid[r][c] === 2) {
+                    userGrid[r][c] = 0;
+                    updateCellVisuals(r, c, document.getElementById(`cell-${r}-${c}`));
+                }
+            }
+        }
+
+        const nextLevelIndex = currentLevelIndex + 1;
+        if (nextLevelIndex < levelsData.length) {
+            localStorage.setItem('picross_level', nextLevelIndex.toString());
+        }
+
+        setTimeout(() => {
+            if (nextLevelIndex < levelsData.length) {
+                showModal(
+                    "¡Nivel Completado! 🌟", 
+                    "¡Excelente lógica! ¿Listo para el siguiente desafío?",
+                    "¡Siguiente Nivel!",
+                    true
+                );
+            } else {
+                showModal(
+                    "¡Juego Terminado! 🏆", 
+                    "¡Has completado todos los niveles disponibles! Eres un maestro del Picross.",
+                    "Volver al inicio",
+                    false
+                );
+            }
+        }, 500);
+    }
+
+    function resetGame() {
+        loadLevel(currentLevelIndex);
+    }
+
+    // --- Modales ---
+    let isNextLevelModal = false;
+
+    function showModal(title, body, btnText = "¡Entendido!", isNext = false) {
+        document.getElementById('modal-title').innerText = title;
+        document.getElementById('modal-body').innerText = body;
+        modalBtn.innerText = btnText;
+        isNextLevelModal = isNext;
+        
+        modalOverlay.classList.remove('hidden');
+        setTimeout(() => {
+            modalOverlay.classList.remove('opacity-0');
+            modalContent.classList.remove('scale-95');
+        }, 10);
+    }
+
+    function nextLevelAction() {
+        closeModal();
+        setTimeout(() => {
+            if (isNextLevelModal) {
+                loadLevel(currentLevelIndex + 1);
+            } else if (currentLevelIndex === levelsData.length - 1 && gameOver) {
+                localStorage.setItem('picross_level', '0');
+                loadLevel(0);
+            }
+        }, 300);
+    }
+
+    function closeModal() {
+        modalOverlay.classList.add('opacity-0');
+        modalContent.classList.add('scale-95');
+        setTimeout(() => {
+            modalOverlay.classList.add('hidden');
+        }, 300);
+    }
+
+    function showHelp() {
+        showModal(
+            "Cómo Jugar 🧩", 
+            "Usa los números para saber cuántos bloques seguidos van pintados.\n\nEjemplo: Un '3' significa que hay 3 bloques azules juntos. ¡Usa la (X) donde sepas que va vacío!",
+            "¡A jugar!"
+        );
+    }
+
+    // --- Sistema de Confeti ---
+    function launchConfetti() {
+        const colors = ['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6'];
+        for (let i = 0; i < 70; i++) {
+            createParticle(colors[Math.floor(Math.random() * colors.length)]);
+        }
+    }
+
+    function createParticle(color) {
+        const particle = document.createElement('div');
+        particle.className = 'confetti';
+        particle.style.backgroundColor = color;
+        particle.style.left = Math.random() * 100 + 'vw';
+        particle.style.top = '-20px';
+        document.body.appendChild(particle);
+        
+        let velocityY = Math.random() * 4 + 3;
+        let velocityX = (Math.random() - 0.5) * 6;
+        let rotation = Math.random() * 360;
+        let rotationSpeed = (Math.random() - 0.5) * 15;
+        let posY = -20;
+        let posX = parseFloat(particle.style.left);
+        particle.style.opacity = '1';
+
+        const animate = () => {
+            velocityY += 0.15;
+            posY += velocityY;
+            posX += velocityX;
+            rotation += rotationSpeed;
+            particle.style.top = posY + 'px';
+            particle.style.left = posX + 'vw';
+            particle.style.transform = `rotate(${rotation}deg)`;
+
+            if (posY < window.innerHeight) {
+                requestAnimationFrame(animate);
+            } else {
+                particle.remove();
+            }
+        };
+        requestAnimationFrame(animate);
+    }
+
+    // Iniciar al cargar
+    window.onload = init;
+
+</script>
+</body>
+</html>
